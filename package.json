@@ -2,7 +2,8 @@
   "name": "semester-fpv",
   "version": "1.0.0",
   "private": true,
-  "author": "Ivan Beneda",
+  "homepage": "https://ivan-beneda.vezen.chatgpt.site/?p=semester-fpv",
+  "repository": "github:Ivan-Beneda/semester-fpv",
   "description": "An independent study planner for Applied Computer Science at FPV UCM, with an elective solver, timetable checks and iCalendar export",
   "type": "module",
   "engines": {

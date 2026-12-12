@@ -12,12 +12,16 @@ async function withPage(run) {
     : 'http://127.0.0.1:' + server.address().port + '/';
   const b = await chromium.launch({ channel: process.env.CHANNEL || undefined });
   try {
-    const p = await b.newPage({ viewport: { width: 1180, height: 975 }, reducedMotion: 'reduce' }),
+    const context = await b.newContext({ viewport: { width: 1180, height: 975 }, reducedMotion: 'reduce' });
+    if (!remote) await context.route('**/*', (r) =>
+      new URL(r.request().url()).origin === new URL(base).origin ? r.continue() : r.abort()
+    );
+    const p = await context.newPage(),
       errors = [],
       requests = [];
     p.setDefaultTimeout(15500);
-    p.on('pageerror', (e) => errors.push(e.message));
-    p.on('request', (r) => {
+    context.on('weberror', (e) => errors.push(e.error().message));
+    context.on('request', (r) => {
       const probe = /SMS35|KAI(?:%2F|\/)bd[12](?:%2F|\/)21/i;
       requests.push([r.method(), r.url(), probe.test(r.url()) || probe.test(r.postData() || '')]);
     });
@@ -31,7 +35,10 @@ async function withPage(run) {
       l(
         within + '[data-action="' + key + '"]' + (id ? '[data-id="' + id + '"]' : '') + ':visible'
       ).first();
-    const act = (...args) => button(...args).click();
+    const act = async (...args) => {
+      await button(...args).click();
+      await p.waitForFunction(() => !document.body.dataset.saving);
+    };
     const download = async (key) => {
       const [dl] = await Promise.all([p.waitForEvent('download'), act(key)]);
       return (await readFile(await dl.path())).toString('utf8');
@@ -104,12 +111,16 @@ test('Add, edit and export manual slots, detect overlaps and confirm removal', (
     await act('assign', 'KAI/bd1/21');
     await act('assign', 'KAI/bd2/21');
     await act('timetable');
+    const saveClass = async () => {
+      await l('#slotForm [type=submit]').click();
+      await l('#modal').waitFor({ state: 'hidden' });
+    };
     const slot = async (code, week, room = 'SMS35') => {
       await act('addSlot');
       await l('#code').selectOption(code);
       await l('#week').selectOption(week);
       await l('#room').fill(room);
-      await l('#slotForm [type=submit]').click();
+      await saveClass();
     };
     await slot('KAI/bd1/21', 'odd');
     await slot('KAI/bd2/21', 'even', 'SMS35 – skupina B');
@@ -125,7 +136,7 @@ test('Add, edit and export manual slots, detect overlaps and confirm removal', (
     assert.equal(await l('.conflict').count(), 0);
     await act('editSlot');
     await l('#week').selectOption('all');
-    await l('#slotForm [type=submit]').click();
+    await saveClass();
     assert.equal(await l('.conflict').count(), 2);
     await check();
     const file = await download('ical');
@@ -145,7 +156,7 @@ test('Add, edit and export manual slots, detect overlaps and confirm removal', (
     assert.equal(await l('.conflict').count(), 0);
     await act('editSlot');
     await l('#room').fill('SMŠ21');
-    await l('#slotForm [type=submit]').click();
+    await saveClass();
     assert.match(await l('.toMap').getAttribute('href'), /#room=SM%C5%A021$/);
     await act('editSlot');
     await act('askDelete');
@@ -174,6 +185,78 @@ test('Separate graduate dates, English iCalendar and local offline export fallba
     await act('calendar');
     await check();
   }));
+test('Two tabs keep plan changes and preserve both drafts during a class conflict', () =>
+  withPage(async ({ p, l, go, act, check }) => {
+    await go('?lang=sk');
+    const other = await p.context().newPage();
+    await other.goto(p.url().replace('lang=sk', 'lang=en'));
+    await other.locator('body[data-ready=true]').waitFor();
+    const click = (page, key, code = '') =>
+      page.locator('[data-action="' + key + '"]' + (code ? '[data-id="' + code + '"]' : '') + ':visible').first().click();
+    const submit = (page) => page.locator('#slotForm [type=submit]').click();
+    const idle = (page) => page.waitForFunction(() => !document.body.dataset.saving);
+    const chosen = (code) => '.row.chosen[data-code="' + code + '"]';
+    const read = () => p.evaluate(() => JSON.parse(localStorage.getItem('semester.26.APIN-BcD19')));
+    await act('assign', 'KAI/bd1/21');
+    await other.locator(chosen('KAI/bd1/21')).waitFor();
+    await act('timetable');
+    await act('addSlot');
+    await l('#room').fill('SMS35');
+    await l('#week').selectOption('odd');
+    await l('#day').selectOption('4');
+    await click(other, 'assign', 'KAI/bd2/21');
+    await p.waitForFunction(() => document.querySelector('#code').options.length === 2);
+    assert.equal(await l('#room').inputValue(), 'SMS35');
+    assert.equal(await l('#week').inputValue(), 'odd');
+    assert.equal(await l('#day').inputValue(), '4');
+    await submit(p);
+    await idle(p);
+    await click(other, 'timetable');
+    await other.locator('.lesson').waitFor();
+    const saved = await read();
+    assert.deepEqual(Object.keys(saved.picks), ['KAI/bd1/21', 'KAI/bd2/21']);
+    assert.equal(saved.blocks[0].room, 'SMS35');
+    await click(p, 'editSlot');
+    await click(other, 'editSlot');
+    await l('#room').fill('SMŠ21');
+    await other.locator('#room').fill('UCPC605');
+    await p.setViewportSize({ width: 288, height: 720 });
+
+    // With Web Locks both writes can start before either storage event arrives.
+    if (await p.evaluate(() => Boolean(navigator.locks?.request))) {
+      await p.evaluate(() => new Promise((ok) => {
+        navigator.locks.request('semester.26.APIN-BcD19', () => new Promise((release) => {
+          window.releaseTestLock = release;
+          ok();
+        }));
+      }));
+      try {
+        await Promise.all([submit(p), submit(other)]);
+        assert.equal((await read()).blocks[0].room, 'SMS35');
+      } finally {
+        await p.evaluate(() => window.releaseTestLock());
+      }
+    } else await submit(other);
+    await Promise.all([idle(p), idle(other)]);
+    const [winner] = (await read()).blocks;
+    assert.ok(['SMŠ21', 'UCPC605'].includes(winner.room));
+    const retry = winner.room === 'SMŠ21' ? other : p;
+    const pending = winner.room === 'SMŠ21' ? 'UCPC605' : 'SMŠ21';
+    await retry.locator('#slotForm[data-copy=true]').waitFor();
+    assert.equal(await retry.locator('#room').inputValue(), pending);
+    assert.match(await retry.locator('.feedback').innerText(), /inej karte|Another tab/);
+    assert.equal((await read()).blocks.length, 1);
+    assert.ok(await retry.locator('#modal').evaluate((d) => d.scrollWidth <= d.clientWidth + 1));
+    await check();
+    await submit(retry);
+    await p.locator('.lesson').nth(1).waitFor();
+    await other.locator('.lesson').nth(1).waitFor();
+    const both = (await read()).blocks;
+    assert.equal(both[0].id, saved.blocks[0].id);
+    assert.notEqual(both[0].id, both[1].id);
+    assert.deepEqual(both.map((b) => b.room), [winner.room, pending]);
+  }));
+
 test('Course sheet, modal and calendar fit phone, tablet and desktop widths', () =>
   withPage(async ({ p, l, go, act, check }) => {
     await go('?plan=APIN-BcE23&term=6&lang=en');

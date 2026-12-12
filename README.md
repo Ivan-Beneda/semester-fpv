@@ -41,7 +41,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-S nainštalovaným Edge stačí v PowerShelli pred posledným krokom nastaviť `$env:CHANNEL='msedge'`. Kontrolu zverejnenej ukážky zapne premenná `QA_BASE` s adresou koreňa portfólia. [Testy výpočtov](tests/planning.test.mjs) pokrývajú aj neplatné vstupy a prekrytia rozvrhu, časové pásmo a export. [Testy prehliadača](tests/browser.mjs) prechádzajú štyri používateľské scenáre vrátane prepínania programov, lokálnej práce pri výpadku verejného API a mobilného zobrazenia.
+S nainštalovaným Edge stačí v PowerShelli pred posledným krokom nastaviť `$env:CHANNEL='msedge'`. Kontrolu zverejnenej ukážky zapne premenná `QA_BASE` s adresou koreňa portfólia. [Testy výpočtov](tests/planning.test.mjs) pokrývajú aj neplatné vstupy a prekrytia rozvrhu, časové pásmo a export. [Testy prehliadača](tests/browser.mjs) prechádzajú päť používateľských scenárov vrátane prepínania programov, lokálnej práce pri výpadku verejného API, mobilného zobrazenia a súbežných zmien rozvrhu v dvoch kartách.
 
 ### Overenie podkladov
 
@@ -54,6 +54,8 @@ Skript kontroluje SHA-256 zdrojov pred čítaním tabuliek a porovná bajty nov�
 
 ## Rozsah a súkromie
 
-Výber predmetov, získané kredity, čas aj učebňa zostávajú v profile prehliadača. Každý plán má vlastné úložisko. Ďalší človek používajúci rovnaký profil ho môže vidieť. Na zdieľanom počítači používaj súkromné okno. Nezadávaj mená ani prihlasovacie údaje. Server ponúka všeobecné návrhy a verejné termíny. Nespája sa s účtom AIS2, neprihlasuje na predmety a nevydáva potvrdenie o splnení podmienok.
+Výber predmetov, získané kredity, čas aj učebňa zostávajú v profile prehliadača. Každý plán má vlastné úložisko. Ak ho upravíš v druhej karte, výber sa obnoví aj v prvej a rozpísané polia zostanú vyplnené. Ak sa medzitým zmenila tá istá hodina, svoj návrh môžeš uložiť ako samostatnú hodinu. Ďalší človek používajúci rovnaký profil ho môže vidieť. Na zdieľanom počítači používaj súkromné okno. Nezadávaj mená ani prihlasovacie údaje. Server ponúka všeobecné návrhy a verejné termíny. Nespája sa s účtom AIS2, neprihlasuje na predmety a nevydáva potvrdenie o splnení podmienok.
+
+Od 13. 12. 2026 aplikácia pred zápisom porovnáva poslednú načítanú verziu s aktuálnym obsahom úložiska. V prehliadačoch s Web Locks vykoná porovnanie a zápis pod zámkom príslušného plánu. Samotné porovnanie v prehliadačoch bez Web Locks nedokáže úplne vylúčiť súčasný zápis z dvoch kariet.
 
 Projekt vznikol s pomocou AI. Pôvod a hranice spracovaných údajov opisuje [metodika](docs/metodika.md). Písma Manrope a Source Serif Pro sú súčasťou balíka s licenciami [OFL Manrope](web/manrope-OFL.txt) a [OFL Source Serif Pro](web/Source-Serif-Pro-OFL.txt).

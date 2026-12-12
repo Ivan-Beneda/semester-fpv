@@ -89,6 +89,8 @@ let plans,
   search = '',
   preview,
   toastTimer,
+  snapshot = null,
+  saving = false,
   temporary = false,
   blocked = false;
 function resize() {
@@ -113,10 +115,12 @@ function choose(code, n, selectionMode) {
   if (page === 'timetable' && term === 7) term = plan.quota.length;
   mode = semesters.includes(selectionMode) ? selectionMode : 'regular';
   state = blank();
+  snapshot = null;
   temporary = false;
   blocked = false;
   try {
     const value = localStorage.getItem(key());
+    snapshot = value;
     if (value !== null)
       try {
         state = validate(plan, JSON.parse(value));
@@ -129,17 +133,128 @@ function choose(code, n, selectionMode) {
   search = '';
   filter = '';
 }
-function storeSelection(update) {
+const changedPlan = () => t(
+  'Plán sa zmenil v inej karte. Skontroluj nový výber.',
+  'Another tab changed this plan. Review the updated selection.'
+);
+
+// Refresh only the course options, leaving the room, dates and times in place.
+// A changed or removed original cannot be silently replaced by the old draft.
+function reconcileEditor(form, previous) {
+  const selector = $('#code'),
+    code = selector.value,
+    id = form.dataset.id;
+  const original = previous.blocks.find((b) => b.id === id);
+  const latest = state.blocks.find((b) => b.id === id);
+  if (id && (!latest || JSON.stringify(latest) !== JSON.stringify(original) ||
+      state.picks[latest.code]?.term !== term)) {
+    form.dataset.id = '';
+    form.dataset.copy = 'true';
+    form.querySelector('[data-action="askDelete"]')?.remove();
+    $('#modalTitle').textContent = t('Nová hodina', 'New class');
+    form.querySelector('[type="submit"]').innerHTML =
+      icon('plus') + t('Uložiť ako novú hodinu', 'Save as a new class');
+  }
+  const courses = available();
+  const present = courses.some((c) => c.code === code);
+  const options = courses.map((c) => new Option(upper(c.name) + ' · ' + c.code, c.code));
+  if (!present) {
+    const old = new Option(code + t(' · mimo výberu', ' · no longer selected'), code);
+    old.disabled = true;
+    options.unshift(old);
+  }
+  selector.replaceChildren(...options);
+  selector.value = code;
+  const message = form.dataset.copy
+    ? t(
+        'Pôvodná hodina sa zmenila v inej karte. Rozpísané údaje môžeš uložiť ako novú hodinu.',
+        'Another tab changed the original class. You can save this draft as a new class.'
+      )
+    : changedPlan() + ' ' + t('Rozpísané údaje zostali vo formulári.', 'Your draft is still in the form.');
+  form.querySelector('.feedback').textContent = message + (present ? '' : ' ' + chooseAvailable());
+}
+const chooseAvailable = () => t(
+  'Vyber predmet zaradený do tohto semestra.',
+  'Choose a course assigned to this term.'
+);
+
+function syncSelection() {
+  if (!plan || saving || temporary || blocked) return;
+  const previous = state;
+  try {
+    const value = localStorage.getItem(key());
+    if (value === snapshot) return;
+    state = value === null ? blank() : validate(plan, JSON.parse(value));
+    snapshot = value;
+  } catch {
+    // Preserve this tab's work and leave unreadable stored data untouched.
+    blocked = true;
+    render();
+    return;
+  }
+  const active = document.activeElement;
+  const caret = active.id === 'query' ? [active.selectionStart, active.selectionEnd] : null;
+  render();
+  if (modal.open && $('#slotForm')) return reconcileEditor($('#slotForm'), previous);
+  if (modal.open && $('#proposal')) {
+    propose();
+    $('#proposal').insertAdjacentHTML('afterbegin', '<p class="note" role="status">' + changedPlan() + '</p>');
+    return;
+  }
+  // Old confirmations such as "Remove course" no longer describe the plan.
+  if (modal.open) modal.close();
+  if (active.id) {
+    const next = document.getElementById(active.id);
+    next?.focus({ preventScroll: true });
+    if (caret) next?.setSelectionRange(...caret);
+  }
+  notice(changedPlan());
+}
+window.addEventListener('storage', (event) => {
+  if (plan && (event.key === key() || event.key === null)) syncSelection();
+});
+window.addEventListener('pageshow', syncSelection);
+
+async function storeSelection(update) {
+  if (saving) return false;
   const next = validate(plan, update);
-  state = next;
-  if (!blocked && !temporary)
+  const current = state, storage = key(), expected = snapshot;
+  const editor = modal.open ? modal.querySelector('.dialogBody') : null;
+  saving = true;
+  document.body.dataset.saving = 'true';
+  try {
+    // Recheck inside the lock. A storage event can arrive after this click.
+    const write = () => {
+      if (state !== current || (editor && (!modal.open || !editor.isConnected))) return false;
+      if (!blocked && !temporary) {
+        try {
+          if (localStorage.getItem(storage) !== expected) return false;
+          const encoded = JSON.stringify(next);
+          localStorage.setItem(storage, encoded);
+          snapshot = encoded;
+        } catch {
+          temporary = true;
+        }
+      }
+      return true;
+    };
+    let applied;
     try {
-      localStorage.setItem(key(), JSON.stringify(next));
+      applied = navigator.locks?.request ? await navigator.locks.request(storage, write) : write();
     } catch {
       temporary = true;
+      applied = write();
     }
-  if (modal.open) modal.close();
-  render();
+    if (!applied) return false;
+    state = next;
+    if (editor) modal.close();
+    render();
+    return true;
+  } finally {
+    saving = false;
+    delete document.body.dataset.saving;
+    syncSelection();
+  }
 }
 function updateCourse(code, operation) {
   const c = plan.items.get(code),
@@ -158,7 +273,7 @@ function updateCourse(code, operation) {
   } else if (operation === 'planned' && !c.flag) {
     next.picks[code] = { term: pick?.term || term, done: false };
   } else return;
-  storeSelection(next);
+  return storeSelection(next);
 }
 function render() {
   const u = new URL(location.href);
@@ -1082,6 +1197,10 @@ function saveSlot(form) {
     room: $('#room').value.trim(),
     week: $('#week').value,
   };
+  if (state.picks[b.code]?.term !== term) {
+    $('.feedback').textContent = chooseAvailable();
+    return;
+  }
   const next = { picks: state.picks, blocks: [...state.blocks.filter((s) => s.id !== id), b] };
   try {
     validate(plan, next);
@@ -1210,7 +1329,7 @@ async function action(key, id) {
     case 'apply':
       if (preview?.added.length) {
         const n = preview.added.length;
-        storeSelection(preview.output);
+        if (!(await storeSelection(preview.output))) return;
         preview = null;
         notice(t('Do plánu pribudlo ', 'Added to plan · ') + count(n) + '.');
       }
@@ -1240,8 +1359,7 @@ async function action(key, id) {
     case 'planned':
     case 'remove':
     case 'assign':
-      updateCourse(id, key);
-      break;
+      return updateCourse(id, key);
     case 'addSlot':
       slotEditor(null, id);
       break;
@@ -1260,8 +1378,7 @@ async function action(key, id) {
       );
       break;
     case 'deleteSlot':
-      storeSelection({ picks: state.picks, blocks: state.blocks.filter((b) => b.id !== id) });
-      break;
+      return storeSelection({ picks: state.picks, blocks: state.blocks.filter((b) => b.id !== id) });
     case 'csv':
       saveFile(exportCSV(plan, state), 'Semester-' + plan.code + '.csv', 'text/csv');
       break;
