@@ -16,6 +16,12 @@
 
 [Detail návrhu](docs/proposal.webp) · [Rozvrh v mobile](docs/phone.webp) · [Akademický rok](docs/terminy.webp)
 
+## Z rozvrhu na mapu
+
+V časti **Týždeň** pridaj k hodine učebňu `SMS35`. Po uložení otvor odkaz pri hodine. [Kompas UCM](https://ivan-beneda.vezen.chatgpt.site/play/kompas-ucm/?lang=sk#room=SMS35) v novej karte ukáže budovu, cestu a odkaz na pôvodný zdroj. Vyskúšaj aj `SMŠ21` v Špačinciach.
+
+Odkaz vznikne iba pri presnej zhode s jedným z 21 doložených kódov v [katalógu](https://github.com/Ivan-Beneda/kompas-ucm/blob/main/web/places.json). Text ako `SMS35 – skupina B` ostane obyčajným textom. Aplikácia vkladá do fragmentu odkazu iba známy kód, bez dátumu, mena predmetu a rozvrhu. Mapa je nezávislá študentská ukážka. Aktuálnu miestnosť si over v AIS2.
+
 ## Spustenie
 
 Stačí Node.js 24 alebo novší. Verejná časť používa natívne moduly, načítava lokálne písma a na beh nepotrebuje balíky z npm.

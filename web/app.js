@@ -482,6 +482,40 @@ function modeSelect() {
 function available() {
   return plan.courses.filter((c) => state.picks[c.code]?.term === term && !c.flag);
 }
+// Only catalogue entries become links. An arbitrary room name stays plain text.
+// The fragment is interpreted by the guide in the new tab.
+const publicRooms = new Set(
+  'SMS35 UCPC605 UCPC611 PMH233 PMH01 ZMH331 ZMHCH LABH326 SMH16 SMH329 UCPCH328 PMŠ11 SMŠ21 ZMŠ UCPCŠPC1 LABMIKBIO OKO JC11 S102 S104 S106'.split(
+    ' '
+  )
+);
+function guideUrl(code) {
+  const base = location.pathname.startsWith('/play/semester-fpv/')
+    ? location.origin
+    : 'https://ivan-beneda.vezen.chatgpt.site';
+  const url = new URL('/play/kompas-ucm/', base);
+  url.searchParams.set('lang', lang);
+  if (publicRooms.has(code)) url.hash = 'room=' + encodeURIComponent(code);
+  return url.href;
+}
+function roomLink(room) {
+  if (!room) return '';
+  if (!publicRooms.has(room)) return icon('pin') + h(room);
+  const title = t('Otvoriť budovu v Kompase UCM', 'Show building in Kompas UCM');
+  return (
+    '<a class="toMap" title="' +
+    h(title) +
+    '" aria-label="' +
+    h(room + ' · ' + title) +
+    '" target="_blank" rel="noopener noreferrer" href="' +
+    h(guideUrl(room)) +
+    '">' +
+    icon('pin') +
+    h(room) +
+    icon('link') +
+    '</a>'
+  );
+}
 function timetable() {
   const blocks = inTerm(state, term),
     pairs = collisions(blocks),
@@ -592,7 +626,7 @@ function timetable() {
               h(b.code) +
               '</small></div><div class="room">' +
               (conflict.has(b.id) ? tag(t('Kolízia', 'Conflict'), 'orange') : '') +
-              (b.room ? icon('pin') + h(b.room) : '') +
+              roomLink(b.room) +
               '</div>' +
               btn('editSlot', t('Upraviť', 'Edit'), 'edit', 'square', b.id) +
               '</article>'
@@ -614,7 +648,10 @@ function timetable() {
       'Parity uses ISO weeks. The export excludes the spring break. Check holidays, days off and schedule changes in AIS2.'
     ) +
     '</p></div>' +
+    '<div class="roomTools">' +
     link(links.places, t('Legenda učební', 'Room codes')) +
+    link(guideUrl('SMS35'), t('Ukázať SMS35 na mape', 'Find SMS35 on the map')) +
+    '</div>' +
     '</div>';
   $('#timetable').innerHTML = html;
 }

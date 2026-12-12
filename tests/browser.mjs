@@ -104,15 +104,24 @@ test('Add, edit and export manual slots, detect overlaps and confirm removal', (
     await act('assign', 'KAI/bd1/21');
     await act('assign', 'KAI/bd2/21');
     await act('timetable');
-    const slot = async (code, week) => {
+    const slot = async (code, week, room = 'SMS35') => {
       await act('addSlot');
       await l('#code').selectOption(code);
       await l('#week').selectOption(week);
-      await l('#room').fill('SMS35');
+      await l('#room').fill(room);
       await l('#slotForm [type=submit]').click();
     };
     await slot('KAI/bd1/21', 'odd');
-    await slot('KAI/bd2/21', 'even');
+    await slot('KAI/bd2/21', 'even', 'SMS35 – skupina B');
+    assert.equal(await l('.toMap').count(), 1);
+    const anchor = l('.toMap');
+    assert.equal(await anchor.textContent(), 'SMS35');
+    const dest = new URL(await anchor.getAttribute('href'));
+    assert.equal(dest.pathname, '/play/kompas-ucm/');
+    assert.equal(dest.search, '?lang=sk');
+    assert.equal(dest.hash, '#room=SMS35');
+    assert.equal(await anchor.getAttribute('rel'), 'noopener noreferrer');
+    assert.equal(await l('.roomTools a').count(), 2);
     assert.equal(await l('.conflict').count(), 0);
     await act('editSlot');
     await l('#week').selectOption('all');
@@ -134,6 +143,10 @@ test('Add, edit and export manual slots, detect overlaps and confirm removal', (
     await act('timetable');
     assert.equal(await l('.lesson').count(), 1);
     assert.equal(await l('.conflict').count(), 0);
+    await act('editSlot');
+    await l('#room').fill('SMŠ21');
+    await l('#slotForm [type=submit]').click();
+    assert.match(await l('.toMap').getAttribute('href'), /#room=SM%C5%A021$/);
     await act('editSlot');
     await act('askDelete');
     await act('deleteSlot');
