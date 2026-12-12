@@ -215,6 +215,20 @@ window.addEventListener('storage', (event) => {
 });
 window.addEventListener('pageshow', syncSelection);
 
+// The lock serialises writers, but rendering processes may cache Web
+// Storage separately. Allow time for other tabs to receive the change
+// before the next writer re-reads it. Update this UI without that wait.
+// This reduces races. Web Storage is not a transactional database.
+function editLocal(storage, write) {
+  if (!navigator.locks?.request) return write();
+  return new Promise((resolve, reject) => {
+    navigator.locks.request(storage, async () => {
+      resolve(write());
+      await new Promise((release) => setTimeout(release, 100));
+    }).catch(reject);
+  });
+}
+
 async function storeSelection(update) {
   if (saving) return false;
   const next = validate(plan, update);
@@ -240,7 +254,7 @@ async function storeSelection(update) {
     };
     let applied;
     try {
-      applied = navigator.locks?.request ? await navigator.locks.request(storage, write) : write();
+      applied = await editLocal(storage, write);
     } catch {
       temporary = true;
       applied = write();

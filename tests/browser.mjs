@@ -224,6 +224,18 @@ test('Two tabs keep plan changes and preserve both drafts during a class conflic
 
     // With Web Locks both writes can start before either storage event arrives.
     if (await p.evaluate(() => Boolean(navigator.locks?.request))) {
+      // A converged screen alone can hide a lost update. Count real writes.
+      const tabs = [p, other];
+      for (const tab of tabs) {
+        await tab.evaluate(() => {
+          window.commitCount = 0;
+          const original = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (key, value) {
+            if (key === 'semester.26.APIN-BcD19') window.commitCount++;
+            return original.call(this, key, value);
+          };
+        });
+      }
       await p.evaluate(() => new Promise((ok) => {
         navigator.locks.request('semester.26.APIN-BcD19', () => new Promise((release) => {
           window.releaseTestLock = release;
@@ -236,6 +248,9 @@ test('Two tabs keep plan changes and preserve both drafts during a class conflic
       } finally {
         await p.evaluate(() => window.releaseTestLock());
       }
+      await Promise.all(tabs.map(idle));
+      const counts = await Promise.all(tabs.map((tab) => tab.evaluate(() => window.commitCount)));
+      assert.deepEqual(counts.sort(), [0, 1], 'Only one tab can commit the shared draft');
     } else await submit(other);
     await Promise.all([idle(p), idle(other)]);
     const [winner] = (await read()).blocks;
