@@ -17,7 +17,10 @@ async function withPage(run) {
       requests = [];
     p.setDefaultTimeout(15500);
     p.on('pageerror', (e) => errors.push(e.message));
-    p.on('request', (r) => requests.push([r.method(), r.url()]));
+    p.on('request', (r) => {
+      const probe = /SMS35|KAI(?:%2F|\/)bd[12](?:%2F|\/)21/i;
+      requests.push([r.method(), r.url(), probe.test(r.url()) || probe.test(r.postData() || '')]);
+    });
     const l = (x) => p.locator(x);
     const go = async (q = '') => {
       await p.goto(base + q, { waitUntil: 'domcontentloaded' });
@@ -45,7 +48,20 @@ async function withPage(run) {
     };
     await run({ p, l, go, act, button, download, requests, check });
     assert.deepEqual(errors, []);
-    assert.ok(requests.every(([m, url]) => m === 'GET' && !url.includes('SMS35')));
+    // A managed host can inject its own network challenge. The planner and
+    // all data endpoints must still be read-only. Check every request for
+    // the synthetic room and course, including infrastructure requests.
+    assert.ok(requests.every(([, , containsPrivateData]) => !containsPrivateData));
+    assert.ok(
+      requests.every(([m, url]) => {
+        const target = new URL(url);
+        const managed =
+          remote &&
+          target.origin === new URL(base).origin &&
+          target.pathname.startsWith('/cdn-cgi/challenge-platform/');
+        return m === 'GET' || (managed && m === 'POST');
+      })
+    );
   } finally {
     await b.close();
     server?.closeAllConnections();
