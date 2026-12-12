@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="sk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Semester · Aplikovaná informatika na FPV UCM</title>
+    <meta
+      name="description"
+      content="Neoficiálny plánovač semestra pre štyri študijné plány aplikovanej informatiky na FPV UCM v Trnave 2026/27."
+    />
+    <meta name="theme-color" content="#113f36" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <div role="status" id="loading">Semester · 2026/27</div>
+      <header hidden>
+        <div class="mast">
+          <button class="brand" data-action="courses">
+            <svg viewBox="0 0 42 44" fill="none" aria-hidden="true">
+              <path fill="#72c593" d="M2 5h10l10 5 10-5h8v29l-9-1-9 5-10-5H2z" />
+              <path fill="#c6f4cf" d="M22 10 32 5h8v29l-9-1-9 5Z" />
+              <path
+                d="M7 14h6l4 2m-10 5h6l4 2m10-2 3 3 6-9"
+                stroke="#103e35"
+                stroke-width="2.6"
+                stroke-linejoin="round"
+              /></svg
+            >Semester
+          </button>
+          <nav id="nav"></nav>
+          <div id="actions"></div>
+        </div>
+        <div class="config">
+          <div id="program"></div>
+          <div id="years"></div>
+        </div>
+      </header>
+      <section id="courses" hidden>
+        <div id="subjects">
+          <div id="terms"></div>
+          <div id="headline"></div>
+          <div id="filter"></div>
+          <div id="entries"></div>
+        </div>
+        <aside id="progress"></aside>
+      </section>
+      <section id="timetable" hidden></section>
+      <section id="calendar" hidden></section>
+      <footer></footer>
+      <div id="toast" role="status" hidden></div>
+      <dialog id="modal" aria-labelledby="modalTitle"></dialog>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
